@@ -1,7 +1,17 @@
 // Injected into the host document with `logseq.provideStyle`.
 export const styles = `
+/* Macro slots shrink to fit their content, which would squeeze the
+   width="100%" SVG to 300px. Let the slot span the block instead. */
+.lsp-hook-ui-slot:has(.mermaid-plugin),
+.lsp-hook-ui-slot [data-injected-ui]:has(> .mermaid-plugin) {
+  display: flex;
+  width: 100%;
+}
+
 .mermaid-plugin {
   position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .mermaid-plugin__diagram {
