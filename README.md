@@ -1,15 +1,25 @@
 # logseq-mermaid-plugin
 ![Version](https://img.shields.io/github/v/release/benjypng/logseq-mermaid-plugin?style=flat-square&color=0969da) ![Downloads](https://img.shields.io/github/downloads/benjypng/logseq-mermaid-plugin/total?style=flat-square&color=orange) ![License](https://img.shields.io/github/license/benjypng/logseq-mermaid-plugin?style=flat-square)
 
-> Create Mermaid diagrams in image format on-the-fly and save them.
+> Render Mermaid diagrams on-the-fly as sharp, zoomable vector images.
 
 ---
 
+## 🍴 About this fork
+This fork of [benjypng/logseq-mermaid-plugin](https://github.com/benjypng/logseq-mermaid-plugin) changes how diagrams are displayed and exported:
+
+- **Vector display**: Diagrams are shown as inline SVG instead of a rasterized PNG, so they stay sharp at any size. Wide diagrams scale down to fit the block and keep their aspect ratio.
+- **All diagram types**: Diagrams that use HTML labels (`foreignObject`), such as mindmaps, timelines and flowcharts with HTML labels, display correctly.
+- **Hover toolbar**: Each diagram has a toolbar to preview, download SVG, download PNG, copy PNG and copy the Mermaid source.
+- **Zoom preview**: The preview opens a full-screen view. Zoom with the mouse wheel, drag to pan, use the buttons to zoom, fit or reset, and press Esc to close. Double-click a diagram to open it directly.
+- **Scale is the PNG export resolution**: The number in the renderer macro now sets the resolution of PNG downloads and copies. It no longer affects the display.
+
+Existing `{{renderer :mermaid_<uuid>, N}}` blocks keep working without changes.
+
 ## ✨ Features
-- **Static Image Generation**: Renders Mermaid diagrams as standard PNG images directly in your blocks, ensuring they are portable and easy to export.
-- **High Resolution**: Configurable scaling factor (default 3x) ensures your diagrams look crisp on all displays.
+- **Sharp Rendering**: Renders Mermaid diagrams as vector graphics directly in your blocks.
 - **Theme Aware**: Automatically detects your Logseq theme (Light/Dark) and adjusts the Mermaid colors to match.
-- **Easy Export**: Because diagrams are rendered as standard images, you can simply right-click and "Save Image As" to use them elsewhere.
+- **Easy Export**: Download diagrams as SVG or PNG, or copy them to the clipboard. Exports use the current page background, so dark-theme diagrams stay readable.
 
 ## 📸 Screenshots / Demo
 ![](./screenshots/demo.gif)
@@ -22,21 +32,14 @@
 
 ## 🛠 Usage & Settings
 1. Type `/Draw mermaid diagram`.
-2. Modify the renderer with the desired scaling factor (default is 3).
+2. Enter your mermaid code into the code block in the child block.
+3. Optionally change the PNG export scale (default is 3).
    * Example: `{{renderer :mermaid_66b0fcff-ea9e-4909-9aab-554186001e73, 3}}`
-   * Increasing the number increases the image resolution.
-3. Enter your mermaid code into the code block.
+   * Increasing the number increases the resolution of downloaded and copied PNGs.
+4. Hover over the diagram to use the toolbar.
 
 #### ⚠️ Known Limitations
-To enable "Save as Image" functionality, this plugin converts the raw SVG into a standard PNG. Browser security restrictions prevent this conversion if the SVG contains HTML code (known as `foreignObject` tags).
-
-The following diagram types rely on `foreignObject` and will not render with this plugin:
-- ❌ Mindmaps
-- ❌ Timelines
-- ❌ Class Diagrams (if they use complex text wrapping)
-- ❌ Flowcharts using HTML labels (e.g., `<b>Bold Text</b>`)
-
-If the above are required, you may try the [other Mermaid plugin](https://github.com/xyhp915/logseq-fenced-code-plus) in the marketplace.
+PNG export draws the SVG onto a canvas. If the browser refuses to convert a diagram, download the SVG instead.
 
 ## ☕️ Support
 If you enjoy this plugin, please consider supporting the development!

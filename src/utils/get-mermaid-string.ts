@@ -1,26 +1,24 @@
-import { BlockEntity } from '@logseq/libs/dist/LSPlugin'
+import type { BlockEntity } from '@logseq/libs/dist/LSPlugin'
 
+// The first fenced block: opening fence line, body, closing fence line.
+const FENCED_BLOCK = /^\s*```[^\n]*\n([\s\S]*?)^\s*```/m
+const OPENING_FENCE = /^\s*```[^\n]*\n?/
+
+/** Returns the Mermaid source inside a ```mermaid fenced block. */
+export const extractMermaidSource = (content: string) => {
+  const fenced = content.match(FENCED_BLOCK)
+  return (fenced?.[1] ?? content.replace(OPENING_FENCE, '')).trim()
+}
+
+/** Reads the Mermaid source from the first child of the macro block. */
 export const getMermaidString = async (uuid: string) => {
   const mermaidBlock = await logseq.Editor.getBlock(uuid, {
     includeChildren: true,
   })
-  if (!mermaidBlock) return
-
-  const mermaidChildBlocks = mermaidBlock.children as BlockEntity[]
-  if (!mermaidChildBlocks || mermaidChildBlocks.length == 0) return
-
-  const [codeBlock] = mermaidChildBlocks
+  const [codeBlock] = (mermaidBlock?.children ?? []) as BlockEntity[]
   if (!codeBlock) return
 
-  const rawCodeBlockContent =
+  const content =
     codeBlock.fullTitle ?? codeBlock.title ?? codeBlock.content ?? ''
-
-  const processedCodeBlockContent = rawCodeBlockContent
-    .replace('```mermaid', '')
-    .replace('```', '')
-    .replace('\n', ' ')
-  if (!processedCodeBlockContent || processedCodeBlockContent.length == 0)
-    return
-
-  return processedCodeBlockContent
+  return extractMermaidSource(content) || undefined
 }
