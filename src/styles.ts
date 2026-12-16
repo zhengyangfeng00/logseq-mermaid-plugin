@@ -2,12 +2,19 @@
 export const styles = `
 .mermaid-plugin {
   position: relative;
-  min-height: 28px;
 }
 
 .mermaid-plugin__diagram {
   display: flex;
   justify-content: center;
+}
+
+.mermaid-plugin__diagram[data-state='ready'] {
+  min-height: 28px;
+}
+
+.mermaid-plugin__diagram:not([data-state='ready']) + .mermaid-plugin__toolbar {
+  display: none;
 }
 
 .mermaid-plugin__diagram > svg {

@@ -38,7 +38,8 @@ const ICONS = {
 // The provided template is sanitized with DOMPurify, which strips
 // `foreignObject`. So the slot only gets an empty container and the toolbar;
 // the rendered SVG is inserted into the host DOM afterwards. The container
-// carries the current PNG scale in `data-scale`.
+// carries the PNG scale in `data-scale`, and `data-state="ready"` once it
+// holds an SVG; the toolbar is hidden otherwise.
 const diagramTemplate = (id: string, uuid: string) => {
   const data = `data-id="${id}" data-uuid="${uuid}"`
   const button = (action: string, title: string, content: string) =>
@@ -193,27 +194,35 @@ const main = async () => {
     return template.content
   }
 
+  // Latest render token per slot element, so only the newest render of a
+  // slot may write to it.
   let renderCount = 0
+  const latestRender = new WeakMap<Element, number>()
 
   logseq.App.onMacroRendererSlotted(
     async ({ slot, payload: { uuid, arguments: args } }) => {
       const [type, scaleArg] = args
       if (!type?.startsWith(':mermaid_')) return
-      const render = `${++renderCount}`
-
       // When the block re-renders, Logseq may give the slot element a new id
       // but keep the node, so a diagram injected earlier is still inside it.
-      const findContainer = () =>
-        host.document
-          .getElementById(slot)
-          ?.querySelector<HTMLElement>('.mermaid-plugin__diagram')
+      const slotEl = host.document.getElementById(slot)
+      if (!slotEl) return
+      const render = ++renderCount
+      latestRender.set(slotEl, render)
+      const isLatest = () =>
+        slotEl.isConnected && latestRender.get(slotEl) === render
 
       const source = await getMermaidString(uuid)
-      let container = findContainer()
+      if (!isLatest()) return
+      let container = slotEl.querySelector<HTMLElement>(
+        '.mermaid-plugin__diagram',
+      )
       if (!source) {
-        // The source was emptied or deleted: remove the stale diagram.
-        if (container)
-          logseq.provideUI({ key: container.id, slot, template: '' })
+        // Keep the wrapper so restoring the source reuses it.
+        if (container) {
+          container.replaceChildren()
+          container.dataset.state = 'empty'
+        }
         return
       }
 
@@ -225,21 +234,25 @@ const main = async () => {
           reset: true,
           template: diagramTemplate(id, uuid),
         })
-        container = await waitFor(() => host.document.getElementById(id))
-        if (!container) return
+        container =
+          (await waitFor(() => host.document.getElementById(id))) ?? null
+        if (!container || !isLatest()) return
       }
       container.dataset.scale = `${parseScale(scaleArg)}`
-      container.dataset.render = render
 
       const userConfigs = await logseq.App.getUserConfigs()
       mermaidInitAndChangeTheme(host, userConfigs.preferredThemeMode)
 
       const renderId = `mermaid-render-${render}`
       let content: DocumentFragment
+      let state = 'error'
       try {
         content = toFragment((await mermaid.render(renderId, source)).svg)
         const svg = content.querySelector('svg')
-        if (svg) namespaceSvgIds(svg, `mermaid-${render}`)
+        if (svg) {
+          namespaceSvgIds(svg, `mermaid-${render}`)
+          state = 'ready'
+        }
       } catch (error) {
         host.document.getElementById(`d${renderId}`)?.remove()
         content = toFragment(
@@ -248,8 +261,9 @@ const main = async () => {
       }
 
       // Skip the result if a newer render of this slot started meanwhile.
-      if (container.isConnected && container.dataset.render === render)
-        container.replaceChildren(content)
+      if (!isLatest() || !container.isConnected) return
+      container.replaceChildren(content)
+      container.dataset.state = state
     },
   )
 }

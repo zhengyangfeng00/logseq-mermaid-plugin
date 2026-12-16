@@ -37,6 +37,8 @@ export const rasterizeSvg = async (
     throw new Error('the diagram has no valid size')
   const pngWidth = Math.round(width * scale)
   const pngHeight = Math.round(height * scale)
+  if (pngWidth < 1 || pngHeight < 1)
+    throw new Error('the PNG would be empty; increase the scale')
   if (
     Math.max(pngWidth, pngHeight) > MAX_CANVAS_SIDE ||
     pngWidth * pngHeight > MAX_CANVAS_PIXELS
