@@ -2,6 +2,7 @@
   "name": "logseq-mermaid-plugin",
   "author": "benjypng",
   "description": "Render mermaid diagrams as sharp SVGs with zoom preview, SVG/PNG download and copy.",
+  "effect": true,
   "license": "MIT",
   "logseq": {
     "id": "logseq-mermaid-plugin",
