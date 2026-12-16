@@ -1,5 +1,6 @@
-// Browsers refuse canvases much larger than this on a side.
+// Browsers refuse canvases much larger than these limits.
 const MAX_CANVAS_SIDE = 16384
+const MAX_CANVAS_PIXELS = 64_000_000
 
 /**
  * Intrinsic size of a Mermaid SVG. Mermaid sets `width="100%"`, so the
@@ -32,14 +33,25 @@ export const rasterizeSvg = async (
   { xml, width, height }: ReturnType<typeof exportSvg>,
   scale: number,
 ) => {
+  if (!(width > 0 && height > 0 && Number.isFinite(width * height)))
+    throw new Error('the diagram has no valid size')
+  const pngWidth = Math.round(width * scale)
+  const pngHeight = Math.round(height * scale)
+  if (
+    Math.max(pngWidth, pngHeight) > MAX_CANVAS_SIDE ||
+    pngWidth * pngHeight > MAX_CANVAS_PIXELS
+  )
+    throw new Error(
+      `${pngWidth}x${pngHeight} px exceeds the PNG size limit; lower the scale in the renderer macro`,
+    )
+
   const img = new Image()
   img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(xml)}`
   await img.decode()
 
-  const factor = Math.min(scale, MAX_CANVAS_SIDE / Math.max(width, height))
   const canvas = document.createElement('canvas')
-  canvas.width = Math.round(width * factor)
-  canvas.height = Math.round(height * factor)
+  canvas.width = pngWidth
+  canvas.height = pngHeight
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('canvas is not available')
   ctx.drawImage(img, 0, 0, canvas.width, canvas.height)

@@ -1,4 +1,4 @@
-import { getSvgSize } from './utils'
+import { getSvgSize, namespaceSvgIds } from './utils'
 
 const MIN_SCALE = 0.05
 const MAX_SCALE = 40
@@ -6,6 +6,8 @@ const STEP = 1.25
 const PADDING = 32
 
 let closeCurrent: (() => void) | undefined
+
+export const closePreview = () => closeCurrent?.()
 
 /**
  * Opens a full-screen overlay in the host document with the diagram.
@@ -38,6 +40,8 @@ export const openPreview = (doc: Document, source: SVGSVGElement) => {
   svg.setAttribute('width', `${width}`)
   svg.setAttribute('height', `${height}`)
   svg.style.maxWidth = 'none'
+  // Keep the clone's ids distinct from the inline diagram's.
+  namespaceSvgIds(svg, 'mermaid-preview')
   stage.appendChild(svg)
 
   let scale = 1

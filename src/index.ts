@@ -1,6 +1,6 @@
 import '@logseq/libs'
 
-import { openPreview } from './preview'
+import { closePreview, openPreview } from './preview'
 import { styles } from './styles'
 import {
   downloadBlob,
@@ -8,6 +8,7 @@ import {
   getMermaidString,
   type HostWindow,
   mermaidInitAndChangeTheme,
+  namespaceSvgIds,
   rasterizeSvg,
   waitFor,
 } from './utils'
@@ -15,7 +16,7 @@ import {
 const DEFAULT_SCALE = 3
 
 interface ToolbarEvent {
-  dataset: { id: string; uuid: string; scale: string }
+  dataset: { id: string; uuid: string }
 }
 
 const icon = (paths: string) =>
@@ -36,9 +37,10 @@ const ICONS = {
 
 // The provided template is sanitized with DOMPurify, which strips
 // `foreignObject`. So the slot only gets an empty container and the toolbar;
-// the rendered SVG is inserted into the host DOM afterwards.
-const diagramTemplate = (id: string, uuid: string, scale: number) => {
-  const data = `data-id="${id}" data-uuid="${uuid}" data-scale="${scale}"`
+// the rendered SVG is inserted into the host DOM afterwards. The container
+// carries the current PNG scale in `data-scale`.
+const diagramTemplate = (id: string, uuid: string) => {
+  const data = `data-id="${id}" data-uuid="${uuid}"`
   const button = (action: string, title: string, content: string) =>
     `<button ${data} data-on-click="${action}" title="${title}">${content}</button>`
   return `
@@ -47,8 +49,8 @@ const diagramTemplate = (id: string, uuid: string, scale: number) => {
   <div class="mermaid-plugin__toolbar">
     ${button('preview', 'Preview with zoom (or double-click)', ICONS.preview)}
     ${button('downloadSvg', 'Download SVG', `${ICONS.download}SVG`)}
-    ${button('downloadPng', `Download PNG (${scale}x)`, `${ICONS.download}PNG`)}
-    ${button('copyPng', `Copy PNG (${scale}x) to clipboard`, ICONS.image)}
+    ${button('downloadPng', 'Download PNG at the macro scale', `${ICONS.download}PNG`)}
+    ${button('copyPng', 'Copy PNG to clipboard', ICONS.image)}
     ${button('copySource', 'Copy Mermaid source to clipboard', ICONS.code)}
   </div>
 </div>`
@@ -76,11 +78,13 @@ const main = async () => {
   mermaidInitAndChangeTheme(host, userConfigs.preferredThemeMode)
 
   logseq.provideStyle(styles)
+  logseq.beforeunload(async () => closePreview())
+
+  const getContainer = (e: ToolbarEvent) =>
+    host.document.getElementById(e.dataset.id)
 
   const getSvg = (e: ToolbarEvent) => {
-    const svg = host.document
-      .getElementById(e.dataset.id)
-      ?.querySelector<SVGSVGElement>(':scope > svg')
+    const svg = getContainer(e)?.querySelector<SVGSVGElement>(':scope > svg')
     if (!svg) logseq.UI.showMsg('The diagram has not been rendered.', 'warning')
     return svg
   }
@@ -101,7 +105,7 @@ const main = async () => {
     try {
       return await rasterizeSvg(
         exportSvg(svg, exportBackground()),
-        parseScale(e.dataset.scale),
+        parseScale(getContainer(e)?.dataset.scale),
       )
     } catch (error) {
       logseq.UI.showMsg(
@@ -183,37 +187,69 @@ const main = async () => {
     mermaidInitAndChangeTheme(host, mode)
   })
 
+  const toFragment = (html: string) => {
+    const template = host.document.createElement('template')
+    template.innerHTML = html
+    return template.content
+  }
+
+  let renderCount = 0
+
   logseq.App.onMacroRendererSlotted(
     async ({ slot, payload: { uuid, arguments: args } }) => {
       const [type, scaleArg] = args
       if (!type?.startsWith(':mermaid_')) return
+      const render = `${++renderCount}`
+
+      // When the block re-renders, Logseq may give the slot element a new id
+      // but keep the node, so a diagram injected earlier is still inside it.
+      const findContainer = () =>
+        host.document
+          .getElementById(slot)
+          ?.querySelector<HTMLElement>('.mermaid-plugin__diagram')
 
       const source = await getMermaidString(uuid)
-      if (!source) return
+      let container = findContainer()
+      if (!source) {
+        // The source was emptied or deleted: remove the stale diagram.
+        if (container)
+          logseq.provideUI({ key: container.id, slot, template: '' })
+        return
+      }
 
-      // Slot ids are unique per rendered macro, so the same block shown in
-      // several places gets separate containers and Mermaid render ids.
-      const id = `mermaid-plugin-${slot}`
-      logseq.provideUI({
-        key: slot,
-        slot,
-        reset: true,
-        template: diagramTemplate(id, uuid, parseScale(scaleArg)),
-      })
+      if (!container) {
+        const id = `mermaid-plugin-${render}`
+        logseq.provideUI({
+          key: id,
+          slot,
+          reset: true,
+          template: diagramTemplate(id, uuid),
+        })
+        container = await waitFor(() => host.document.getElementById(id))
+        if (!container) return
+      }
+      container.dataset.scale = `${parseScale(scaleArg)}`
+      container.dataset.render = render
 
       const userConfigs = await logseq.App.getUserConfigs()
       mermaidInitAndChangeTheme(host, userConfigs.preferredThemeMode)
 
-      let content: string
+      const renderId = `mermaid-render-${render}`
+      let content: DocumentFragment
       try {
-        content = (await mermaid.render(`${id}-svg`, source)).svg
+        content = toFragment((await mermaid.render(renderId, source)).svg)
+        const svg = content.querySelector('svg')
+        if (svg) namespaceSvgIds(svg, `mermaid-${render}`)
       } catch (error) {
-        host.document.getElementById(`d${id}-svg`)?.remove()
-        content = `<pre class="mermaid-plugin__error">Mermaid error: ${escapeHtml(String(error))}</pre>`
+        host.document.getElementById(`d${renderId}`)?.remove()
+        content = toFragment(
+          `<pre class="mermaid-plugin__error">Mermaid error: ${escapeHtml(String(error))}</pre>`,
+        )
       }
 
-      const container = await waitFor(() => host.document.getElementById(id))
-      if (container) container.innerHTML = content
+      // Skip the result if a newer render of this slot started meanwhile.
+      if (container.isConnected && container.dataset.render === render)
+        container.replaceChildren(content)
     },
   )
 }
